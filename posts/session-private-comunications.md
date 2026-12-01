@@ -67,286 +67,262 @@ This explains how Session protects message content, but not how those messages r
 
 ### Nodes
 
-Knowing Bob's public key is enough for Alice to encrypt a message, but it does not tell her where to send it. An Account ID is a cryptographic identifier, not an IP address.
+Bob's Account ID gives Alice the public key she needs to encrypt a message, but it does not tell her where Bob is on the network. A public key is not a network address.
 
-In a purely peer-to-peer system without intermediate infrastructure, Alice would need to discover Bob's network address and establish a direct connection with his device. This would also require Bob to be online when Alice sends the message, unless another system temporarily holds it for him.
+A direct peer-to-peer implementation would require some mechanism for discovering Bob's IP address and establishing a connection to his device. Without an intermediary capable of storing messages, Alice and Bob would also need to be online at the same time. More importantly, establishing a direct connection would expose network-level information to the other participant.
 
-Session avoids this by relying on the **Session Network**, a decentralized infrastructure of servers called Session Nodes.
+Session addresses both problems with a network of publicly accessible servers, called [Session Nodes](https://docs.getsession.org/session-network/session-nodes), operated by different entities. A node is a full participant in the Session Network, not simply a relay. Its main responsibilities are:
 
-These nodes are operated by independent participants rather than a single company. They provide the infrastructure needed to route requests, temporarily store encrypted messages, and make them available when recipients reconnect.
+- Maintaining the network state and participating in its consensus protocol.
+- Routing client requests through other nodes.
+- Storing and replicating encrypted messages for a subset of accounts.
 
-A Session Node performs several roles within the network. It can forward encrypted requests, participate in message storage and replication, and help maintain the network's state, including information about active nodes and their responsibilities.
+The first of these responsibilities is particularly important. For clients to route requests, they need a consistent view of which nodes are registered and active, their public keys, their network addresses and the distribution of storage responsibilities across the network.
 
-Session also uses a dedicated blockchain, known as the Session Appchain, to coordinate parts of the network's state, consensus, and reward mechanisms. This does not mean messages are stored on a blockchain. The actual message data remains on the storage servers.
+On first launch, the client obtains a list of Session Nodes from one of several hardcoded seed nodes. Once it has a usable list, it can establish onion paths and obtain updated network information from existing nodes. The seed nodes serve as bootstrap infrastructure; they are not the servers through which all subsequent messages must pass.
 
-When a client first connects, it uses a set of predefined bootstrap nodes to discover the network. From there, it can obtain information about participating Session Nodes and determine which servers are responsible for a given Account ID.
+There are two distinct types of state in this system. The first is network state (node registration, consensus and economic incentives). The second is application data (encrypted messages and configuration). Session uses a dedicated blockchain, the Session Appchain, to coordinate parts of the former, while the latter is handled by the nodes' storage services. **Sending a Session message does not involve publishing it on a blockchain.**
 
-The important distinction is that the nodes do not need access to users' private keys or plaintext messages to perform these tasks. Alice encrypts her message before sending it to the infrastructure, and Bob decrypts it locally after retrieving it.
-
-This separates the infrastructure responsible for delivering messages from the users communicating through it.
-
-But running servers costs money. Operators need hardware, bandwidth, storage, and a reliable connection. Session therefore needs an incentive mechanism that makes operating nodes economically viable while discouraging malicious participants from controlling large parts of the network.
+Unlike creating a messaging account, registering a Session Node requires capital. This is where Session's economic model becomes relevant.
 
 ### Tokenomics
 
-Session uses an economic incentive model based on **Session Token (SESH)**, an EVM-compatible token used for staking and network rewards.
+The economic layer of Session is built around [Session Token (SESH)](https://docs.getsession.org/session-token-sesh). The token is issued on Ethereum, while the staking and reward contracts operate on [Arbitrum One](https://arbitrum.io/), an optimistic rollup that provides cheaper execution than Ethereum mainnet. The Session Appchain handles network-specific coordination rather than requiring every such operation to be executed on Arbitrum.
 
-To register a Session Node, an operator must lock 25,000 SESH through a staking smart contract. The operator can provide the full amount or contribute at least 25% of the requirement (6,250 SESH), allowing other participants to supply the remaining tokens. A node can have up to ten contributors, including the operator.
+To register a node, an operator needs to associate its public key with a deposit of **25,000 SESH** in the staking contract. The deposit can be provided by one participant or split between up to ten participants, with the operator contributing at least 6,250 SESH (25% of the total).
 
-This allows people to contribute capital without necessarily operating a server themselves. In return, operators and contributors receive rewards for participating in the network.
+In a multi-contributor node, the operator can charge a percentage of the node's reward for maintaining the server. The remaining rewards are allocated according to each participant's share of the stake. The contribution of capital and the operation of the server are therefore two different roles.
 
-SESH operates within the Ethereum ecosystem, with staking and reward contracts deployed on **Arbitrum One**, a Layer 2 network that reduces transaction costs compared with Ethereum mainnet.
+#### Why require a stake?
 
-The Session Appchain handles frequent network coordination tasks, while the EVM contracts manage the economic side of participation. Keeping these functions separate avoids placing message delivery or every network operation directly on Ethereum.
+A permissionless network needs some mechanism to limit the number of identities a single entity can introduce. Otherwise, an adversary could create a large number of apparently independent nodes and increase its probability of being selected by clients. This is a [Sybil attack](https://en.wikipedia.org/wiki/Sybil_attack).
 
-The reason for requiring staking is not simply to compensate node operators. It also introduces a financial cost to a [Sybil attack](https://en.wikipedia.org/wiki/Sybil_attack).
+Session makes node registration conditional on a scarce resource. If the stake requirement is `s = 25,000 SESH`, registering `n` additional nodes requires a total collateral of:
 
-In a network where anyone can create an unlimited number of node identities without committing resources, an attacker could deploy thousands of servers and attempt to control a significant portion of the infrastructure.
+```text
+Collateral(n) = n * s
+```
 
-Session makes this more expensive.
+Registering 500 additional nodes, for example, requires 12.5 million SESH in collateral. This is in addition to the cost of operating the servers.
 
-For example, registering 500 nodes would require locking 12.5 million SESH, in addition to the costs of running those servers.
+The whitepaper argues that acquiring and locking a substantial amount of the token can increase the marginal cost of acquiring more. This is a plausible market effect, not a guarantee of the protocol: it depends on liquidity, token distribution and how much capital the adversary already controls.
 
-This does not make the network immune to Sybil attacks. It means that controlling large numbers of nodes requires a significant economic commitment.
+The stake is also not necessarily a sunk cost. Some or all of it may be recoverable when a node exits, subject to the applicable rules. What the system imposes is a capital requirement and economic exposure, not a guaranteed financial loss of 25,000 SESH for every malicious node.
 
-The effectiveness of this mechanism depends on the distribution of tokens, the independence of node operators, the cost of acquiring SESH, and the rules used to assign nodes to the network.
+#### Incentivizing network growth
 
-A network with thousands of servers is not necessarily decentralized if most of them belong to a handful of operators.
+The second purpose of SESH is to pay operators for providing infrastructure. Active, eligible nodes share rewards released from the Staking Reward Pool. The [genesis distribution](https://github.com/session-foundation/session-docs/blob/main/session-token-sesh/tokenomics/genesis-tokenomics.md) allocated 63,177,550 SESH to this pool, out of an initial allocation of 240 million tokens.
 
-#### Network rewards
+The emission rate is designed to release 14% of the remaining pool per year, with the rate recalculated per block. Ignoring new deposits and rounding, the balance after `t` years would be approximately:
 
-Node rewards come from the **Staking Reward Pool**, a reserve of tokens distributed among active and eligible Session Nodes.
+```text
+P(t) = P(0) * 0.86^t
+```
 
-At launch, approximately 63.18 million SESH were allocated to this pool. The economic model targets an annual release of 14% of the remaining reward pool, with rewards distributed across active nodes.
+The 14% figure describes the release of tokens from the pool, not the annual return on a node's stake. For a given emission rate, increasing the number of eligible nodes reduces the average reward per node.
 
-This is not a guaranteed 14% annual return for stakers. Each node's reward depends on the size of the pool and how many other nodes are participating.
+This produces an economic constraint on network growth: an operator will generally be willing to maintain a node while the expected rewards justify the operating costs and the opportunity cost of the locked capital. Nodes that fail network service requirements can lose reward eligibility and eventually be removed. Detecting poor availability is, however, a different problem from detecting a node that silently records metadata.
 
-The network also aims to replenish its reward pool through fees associated with premium features, such as Session Pro and Session Names.
+The details of registration and reward distribution are described in [Staking and collateralization](https://docs.getsession.org/session-network/session-nodes/staking-and-collateralization) and [Incentivization](https://github.com/session-foundation/session-docs/blob/main/session-network/session-nodes/incentivization.md).
 
-In August 2026, Session proposed separating Pro subscription revenue used to finance application development from the fees paid to compensate the network for the resources consumed by Pro users. This distinction matters: sustaining the infrastructure and financing the software itself are two different problems.
+### Onion requests
 
-The resulting model attempts to align the incentives of users, node operators, and contributors. Whether it can remain economically sustainable over the long term is another question.
+We now have a network of servers to which Alice can send her encrypted message. However, if Alice sends it directly to the node responsible for Bob's account, that node can observe both her source IP address and Bob's Account ID.
 
-For more details, see the [Session tokenomics documentation](https://docs.getsession.org/session-token-sesh/tokenomics) and the [2026 Session Pro proposal](https://getsession.org/blog/session-pro-tokenomics-proposal).
+There is nothing wrong with the end-to-end encryption in this scenario. The problem is that the information necessary to deliver the message is sufficient to establish a potential relationship between a network connection and a pseudonymous identity.
 
-### Onion Requests
+Session uses [Onion Requests](https://docs.getsession.org/session-network/session-protocol/onion-requests-and-message-routing) to separate these two pieces of information.
 
-We now have a decentralized network capable of delivering encrypted messages. But another problem remains: how does Alice communicate with a Session Node without revealing her IP address to the server storing Bob's messages?
+#### Constructing an onion request
 
-If Alice connected directly to Bob's storage server, that server could observe her IP address and the Account ID associated with the storage request.
+Consider a request from Alice to a storage server `D`. Alice constructs a logical path using three Session Nodes (`G`, `M` and `E`):
 
-Even though it could not decrypt the message, it could potentially associate Alice's network connection with activity involving Bob's account.
+```text
+Alice ---> G ---> M ---> E ---> D
+         Guard  Middle  Exit   Destination
+```
 
-Session addresses this using **Onion Requests**, a routing protocol based on the same general principle as Tor's onion routing.
+Notice that `D` is not the third relay. It is the endpoint that processes the actual application request, which could be another Session Node or a service such as a file server.
 
-Instead of connecting directly to the destination server, the client sends its request through a path of three Session Nodes. Each node receives an encrypted layer containing only the information needed to forward the request to the next hop.
+The client first encrypts the application request for `D`. It then constructs the remaining layers in reverse order, encrypting both the next-hop information and the enclosed payload for each relay.
 
-Consider the following path:
+The [whitepaper, section 3.2](https://arxiv.org/abs/2002.04609), describes the use of ephemeral X25519 keys to establish symmetric encryption keys with the recipients of the layers. For a node `i`, the underlying key agreement can be represented as:
 
-`Alice → Guard → Middle → Exit → Destination`
+```text
+S_i = X25519(esk_i, pk_i)
+```
 
-The destination is a Session Node responsible for handling Alice's request, such as a member of Bob's swarm.
+Here, `esk_i` is an ephemeral private key generated by the client and `pk_i` is the node's X25519 public key. The node can reconstruct the shared secret using its private key and the corresponding ephemeral public key supplied in the request. The secret is used to establish a symmetric key; the layer itself is protected using authenticated encryption. The documented protocol supports AES-GCM and XChaCha20-Poly1305.
 
-To build the request, Alice first prepares the operation she wants the destination to execute. This could be a request to store an encrypted message or retrieve previously stored data.
+Using `Enc_i` to represent this complete encryption operation, the construction is conceptually:
 
-She then encrypts the destination request and wraps it in additional layers of encryption, working backwards through the selected path.
+```text
+C_D = Enc_D(request)
+C_E = Enc_E(D || C_D)
+C_M = Enc_M(E || C_E)
+C_G = Enc_G(M || C_M)
+```
 
-Conceptually:
+This notation omits the framing, ephemeral public keys and other parameters required by the wire protocol. Alice sends the outermost layer, `C_G`, to the guard node.
 
-`Onion = Enc_G(Next=M, Enc_M(Next=E, Enc_E(Destination, EncryptedRequest)))`
+When `G` decrypts its layer, it obtains the routing information for `M` and an encrypted payload that it cannot decrypt. `M` repeats the operation and forwards the next layer to `E`. Finally, `E` obtains the destination and passes `C_D` to it.
 
-This is a simplified representation of the protocol, not its exact binary format.
+| Node | Source visible to the node | Next hop or operation visible to the node |
+| --- | --- | --- |
+| G | Alice's IP address | M |
+| M | G | E |
+| E | M | D |
+| D | E | The application request |
 
-Each node uses its private key and the cryptographic information included in the request to remove the layer intended for it.
+Once `D` processes the request, its encrypted response is relayed back to Alice through the reverse path. The intermediate nodes do not need to decrypt that response.
 
-The **Guard Node** receives the original connection from Alice. It can observe her IP address, but it only learns which middle node should receive the remaining encrypted request.
+This is different from the message encryption described earlier. `D` can decrypt the request addressed to it, including the recipient's Account ID and the parameters of the storage operation. The message embedded inside that request remains encrypted for Bob under Session Protocol.
 
-The **Middle Node** sees a request arriving from the guard and knows which exit node should receive it next. It does not need to know Alice's IP address or the final destination.
+#### Path selection
 
-The **Exit Node** removes its layer and forwards the remaining encrypted request to the destination server. It knows where the request must go, but not Alice's original IP address.
+Session does not select a completely new entry node for each request. The [desktop client's networking architecture](https://github.com/session-foundation/session-desktop/blob/dev/ARCHITECTURE.md#7-networking-and-messaging) documents the use of two to four persistent guard nodes, stored locally across restarts. The client also tries to avoid placing nodes from the same subnet on a path, and rebuilds paths when they repeatedly fail.
 
-Finally, the destination processes the request and sends its response back through the route.
+Why persist guards? If a client repeatedly samples new entry nodes, each sample is another opportunity to disclose its IP address to an adversarial operator. Restricting the set of guards limits that exposure, at the cost of potentially using a compromised guard for a longer period.
 
-The result is that no individual node on the path needs to know both the origin and final destination of the communication.
-
-There is also an important distinction between the two encryption layers involved.
-
-End-to-end encryption protects the message content. Onion routing protects the transport of the request.
-
-When Alice sends a message, the destination server may decrypt the onion request to process the storage operation, but the actual message remains encrypted for Bob.
-
-Session clients also maintain persistent entry nodes, known as guards, rather than selecting completely new entry points for every request. This limits how frequently a client exposes its IP address to different operators, although compromised guards can observe activity for longer.
-
-Onion Requests reduce the metadata available to individual servers. They do not make traffic analysis impossible, especially against an adversary capable of observing or controlling multiple points in the network.
-
-For a more detailed explanation, see the [Onion Requests documentation](https://docs.getsession.org/session-network/session-protocol/onion-requests-and-message-routing).
+The current Onion Requests design is primarily a request/response transport for applications. It is not a general-purpose anonymous IP network like the separate [Session Router](https://github.com/session-foundation/session-router). The distinction matters for features such as voice and video calls, which have different transport requirements.
 
 ### Storage
 
-We have reached the final part of the message's journey.
+If Alice stores her message on a single Session Node, that server becomes a single point of failure for the delivery of the message. Economic incentives improve availability but cannot prevent hardware failures, connectivity problems or deliberate message suppression.
 
-Alice has encrypted her message and sent it through an onion request. But Bob may still be offline. Session needs somewhere to hold the ciphertext until he connects.
+Replicating every message to every node would solve some availability problems but would make the storage requirements of each node proportional to the traffic of the entire network. Session instead partitions its storage layer into smaller groups of nodes called **swarms**.
 
-This is the purpose of **swarms**.
+#### Swarm assignment
 
-A swarm is a small group of Session Nodes responsible for temporarily storing encrypted messages associated with a range of Account IDs.
+Two different assignments take place: the network assigns nodes to swarms, and accounts are mapped to the swarms responsible for their data.
 
-Swarms typically contain around five to seven nodes. Each node maintains redundant copies of the messages assigned to its swarm, allowing the system to continue functioning when individual servers become unavailable.
+The mapping described in section 4.4 of the [whitepaper](https://arxiv.org/abs/2002.04609) uses a 64-bit identifier space. Each swarm has an identifier in that space. The Account ID is reduced to a 64-bit value and assigned to the closest swarm identifier according to the network's distance rule.
 
-Unlike a blockchain, Session does not replicate every message across the entire network. Only the nodes responsible for a particular account need to store its messages.
+```text
+Account ID -> 64-bit value -> responsible swarm
+```
 
-#### How accounts are assigned to swarms
+For a fixed network state, all nodes applying the same mapping obtain the same result. This means we can resolve Bob's storage location without maintaining a central directory of user accounts.
 
-The assignment is deterministic.
+A swarm is not dedicated to a single user. It stores records for multiple accounts, and an account's mapping may change when the network creates or dissolves swarms. The whitepaper's rebalancing algorithm specifies five nodes as the minimum, seven as the target and ten as the upper threshold. These are design parameters, not a fixed number of nodes for every swarm at all times.
 
-The original Session architecture describes a 64-bit identifier space used to distribute accounts among swarms. An Account ID is mapped into this space, and the responsible swarm is selected according to the proximity of the corresponding identifiers.
+New nodes receive data from existing members of their assigned swarm. If a swarm loses too many members, the network can redistribute nodes or dissolve the swarm and move its records to the appropriate destinations.
 
-The practical consequence is that an Account ID determines which group of servers is responsible for its temporary storage, given the current network state.
+#### Storing a message
 
-This does not mean every user gets a separate swarm. The same swarm can store encrypted messages for many different accounts.
+Alice's client first obtains the current mapping for Bob's Account ID (the `get_swarm` operation). It chooses a member of that swarm and prepares a `store` request. In simplified form, the request contains:
 
-When Alice wants to send a message to Bob, her client requests the current swarm mapping for Bob's Account ID.
+```text
+store
+    pubkey:    Bob's Account ID
+    namespace: 0
+    timestamp: T
+    ttl:       1209600000 ms
+    data:      E2EE ciphertext
+```
 
-Suppose Bob's swarm contains five nodes:
+The TTL shown here corresponds to the default 14-day lifetime of a direct message. The example represents the logical request rather than an exact serialized packet.
 
-`Bob's swarm = {S1, S2, S3, S4, S5}`
+Alice sends this operation through an onion path to the selected storage node. The server validates the operation, stores the ciphertext and forwards the data to other members of the swarm. Each member maintains a full encrypted copy rather than a fragment of the message. The storage layer returns information about the result of the operation, including signed confirmations where applicable.
 
-Alice selects one of these nodes and sends the encrypted message using an Onion Request.
+An important distinction: a successful storage operation is not a delivery receipt from Bob. It only concerns the infrastructure's acceptance of the message.
 
-The receiving node validates the storage operation and propagates the message to the remaining members of the swarm.
+The mapping is not permanent either. If a client sends a request to a node that no longer serves the relevant swarm, the network can return a `421` response. The client's swarm-selection layer can use this condition to refresh the mapping and retry the request. This behavior is documented in the [Android networking architecture](https://github.com/session-foundation/session-android/blob/dev/ARCHITECTURE.md).
 
-Each node stores a copy of the encrypted payload together with the metadata required to manage it, including its destination Account ID, timestamp, namespace, and expiry time.
+#### Namespaces and authentication
 
-The important property here is **redundancy**.
+The storage API does not treat every record associated with an Account ID in the same way. It uses numeric namespaces to distinguish different classes of data and apply different authorization and expiration rules.
 
-If S1 goes offline, Bob may still retrieve the message from S2, S3, S4, or S5. As nodes join and leave the network, swarms are reorganized and their stored records synchronized.
+| Namespace | Data | Default TTL |
+| --- | --- | --- |
+| `0` | Direct messages | 14 days |
+| `2` | Profile configuration | 30 days |
+| `3` | Contact configuration | 30 days |
+| `4` | Conversation state | 30 days |
+| `5` | Group configuration for a user | 30 days |
+| `11` | Private group messages | 14 days |
 
-The nodes also have limited influence over the swarms to which they are assigned, making it harder for an attacker to register servers directly into a specific user's swarm.
+Anyone who knows Bob's Account ID must be able to submit an ordinary message to him, so a `store` in namespace `0` does not require Bob's signature. Writing Bob's contact list, on the other hand, requires authorization from Bob's account. Private groups introduce separate identities and delegated authorization mechanisms for group members.
+
+This is why Ed25519 keys are relevant beyond the encryption of conversations: they are also used to authenticate requests to the storage infrastructure. The namespace-specific rules are documented in the [client architecture](https://github.com/session-foundation/session-desktop/blob/dev/ARCHITECTURE.md#8-snode-namespaces).
 
 #### Retrieving messages
 
-Bob does not need to maintain a permanent connection to Alice.
+Bob's client periodically sends a `retrieve` request to a member of his swarm through its own onion path. For ordinary private messages, retrieval requires account authentication. Bob does not need Alice's device to be reachable.
 
-When he opens Session, his client contacts the nodes responsible for his Account ID and checks whether new messages are available.
+The client maintains a retrieval cursor (`last_hash`) so that each poll does not need to download the entire set of messages again. Session Desktop tracks this value separately for each `(node, account, namespace)` combination. It also tracks processed message hashes to avoid displaying duplicates when it receives the same ciphertext from multiple replicas.
 
-This process is called *polling*.
+A cursor is not a cryptographic commitment to the entire conversation. A server may omit a record, and the ordering of records on different replicas need not be identical. Replication improves the likelihood of successful delivery without establishing a globally agreed message history.
 
-The client sends a retrieval request specifying the account and storage namespace it wants to query. It also maintains information about previously retrieved messages to avoid downloading and processing the same data repeatedly.
+The normal storage lifetime is fourteen days. After that, honest nodes remove expired message records. Downloaded messages can remain in the client's local history, and some configuration records can have their expiry extended to support synchronization between devices.
 
-The server returns the available ciphertexts, which Bob then decrypts and verifies locally.
+We can now reconstruct the entire exchange:
 
-The original messages have never needed to pass directly between Alice's and Bob's devices.
+```text
+Alice ---> G1 ---> M1 ---> E1 ---> S2
+                                  |
+                           Replication
+                                  |
+                          [ S1 S2 S3 S4 S5 ]
+                                  |
+Bob   ---> G2 ---> M2 ---> E2 ---> S4
+          retrieve request -------->
+          <--------- encrypted response
+```
 
-This separation between sender, recipient, and storage infrastructure is what allows Session to support asynchronous communication without a centralized message server.
-
-#### Message expiration
-
-Storage is temporary.
-
-By default, ordinary messages have a 14-day Time to Live (TTL). Once this period expires, honest nodes remove them from their storage.
-
-Session also uses different *namespaces* to separate categories of data.
-
-For example, namespace `0` stores ordinary direct messages, while other namespaces are used for encrypted profile information, contacts, group configuration, and related application state.
-
-Some configuration data has a longer default TTL of 30 days and can be refreshed by active clients.
-
-This also means the swarm is not a permanent backup of your conversations. Recovering your Account ID using your recovery phrase does not automatically restore messages that have already expired from the network and are no longer present on another device.
-
-File attachments follow a different path. They are encrypted locally and uploaded to separate file servers, while the messages contain the references and cryptographic information needed to retrieve and decrypt them.
-
-The distinction matters: not every part of Session's infrastructure uses exactly the same decentralized storage model.
-
-At this point, we can reconstruct the complete journey of a message:
-
-1. Alice obtains Bob's Account ID and encrypts the message using Session Protocol.
-2. Her client discovers the Session Nodes responsible for Bob's swarm.
-3. The storage request travels through a three-hop onion route.
-4. A node in Bob's swarm receives the ciphertext and replicates it to the other members.
-5. Bob later polls his swarm through his own onion route, retrieves the ciphertext, and decrypts it locally.
-
-This is the core of Session's architecture: cryptographic identities, decentralized routing, and distributed temporary storage, operating without requiring users to establish direct connections with one another.
+Alice writes to Bob's swarm; Bob later reads from it. Neither needs to connect to the other, and the servers do not need the plaintext to perform either operation.
 
 ## Security trade-offs and limitations
 
-Session's architecture solves several problems associated with conventional messaging infrastructure, but decentralization does not automatically provide stronger security in every area.
+There are several distinct properties to consider when evaluating this architecture: the confidentiality of messages, the exposure of metadata, and the availability and authenticity of delivered data. Improving one does not necessarily improve the others.
 
-The most important limitation is the absence of **Perfect Forward Secrecy in Session Protocol V1**.
+#### Traffic analysis
 
-As explained earlier, messages are encrypted using secrets derived from the recipient's long-term private key. If an adversary stores encrypted messages and later compromises that key, the historical messages may become readable.
+An entry relay can observe a client's IP address. A storage server can observe the pseudonymous account targeted by a request, along with operational metadata. Onion routing separates these observations, but an adversary capable of observing both ends may correlate them using traffic timing and volume.
 
-Session's 14-day storage expiration reduces how long messages should remain available from honest nodes. However, it does not prevent malicious operators or other observers from saving ciphertexts beyond their expiration.
+Section 2.3.2 of the whitepaper explicitly places a global passive adversary outside the protections offered by the low-latency routing design. Session's use of onion routing should therefore not be confused with a guarantee against global network surveillance.
 
-A second limitation concerns metadata.
+The same applies to account identity. An Account ID does not contain a phone number, but it is a persistent pseudonym. Publishing that identifier alongside a real-world identity makes the association available to anyone who can observe it.
 
-Onion Requests are designed to prevent any individual relay from learning both the origin and destination of a request, but a sufficiently capable adversary can attempt traffic correlation.
+#### Session Protocol V1
 
-An attacker observing multiple entry and exit points may compare packet sizes, timing, and communication patterns. A global observer with visibility across large parts of the network poses an even more difficult threat.
+Session V1's stateless encryption simplifies asynchronous delivery and multi-device operation. It also means the recipient's long-term encryption key is enough to reconstruct message decryption secrets from previously recorded ciphertexts. There is no Perfect Forward Secrecy for ordinary one-to-one messages.
 
-Session's original whitepaper explicitly acknowledges limitations against global adversaries.
+Message expiry does not solve this problem. A malicious storage node can retain ciphertext beyond its TTL. If the corresponding private key is obtained later, those retained records may become readable.
 
-The storage model has its own security assumptions. Replication improves availability, but it does not guarantee that every message will be delivered. A malicious node may discard a message before propagating it to the rest of the swarm.
+Another issue is that authenticating an individual ciphertext is not equivalent to authenticating the complete sequence of a conversation. A valid ciphertext can be suppressed, repeated or delivered in a misleading order without necessarily violating the security of its encryption primitive.
 
-These are not purely theoretical concerns.
+The paper [Practical Attacks on a Decentralized Secure Messenger Session](https://www.usenix.org/conference/woot26/presentation/urushigaki), presented at USENIX WOOT 2026, examines this distinction in the actual V1 implementation. The authors report weaknesses in mutual public-key authentication and message sequencing, with attacks involving impersonation, timestamp forgery and suppression or replay. The results describe particular adversary capabilities and tested implementations; they should not be read as evidence that all conversations are compromised or that every reported issue remains exploitable in the latest release.
 
-In August 2026, researchers presented [Practical Attacks on a Decentralized Secure Messenger Session](https://www.usenix.org/conference/woot26/presentation/urushigaki) at USENIX WOOT.
+#### Centralized dependencies
 
-Their analysis identified weaknesses in Session Protocol V1 involving public-key authentication and the lack of cryptographically enforced message ordering. They demonstrated attacks involving impersonation, timestamp manipulation, and message dropping or replay under specific conditions.
+The storage model described above applies to ordinary messages and private groups. Large file attachments are handled differently: the client encrypts the file, uploads it to a file server and includes the reference and decryption material inside the encrypted message. Communities also use separate servers. These services introduce availability and trust assumptions that differ from those of swarm storage.
 
-These findings do not imply that every Session conversation can be read by an attacker. They demonstrate that encrypting individual messages is not sufficient to guarantee every property expected from a secure messaging protocol.
+Session's current peer-to-peer voice and video calls can disclose network addresses to the other participant. Mobile push notifications and initial network discovery also have infrastructure dependencies. These exceptions matter when evaluating the privacy of the application as a whole, rather than only its text-messaging protocol.
 
-A valid digital signature, for example, proves that someone possesses the corresponding private key. It does not automatically prove that the key belongs to the person a user believes they are communicating with.
+#### Economic sustainability
 
-There are also limitations outside ordinary text messaging.
+There is an interesting economic problem with paying operators from a finite reserve. If there are no new deposits, the reward pool decreases continuously, as does its emission in token terms. A network that remains technically capable of serving its users still needs enough economically motivated operators to do so.
 
-Session's current voice and video calls use peer-to-peer connections, which can expose network information to the other participant. File attachments rely on separate infrastructure, while mobile notifications introduce additional operating-system and service dependencies.
+Session intends to replenish the pool through fees from services built on the network. Its [August 2026 proposal for Session Pro](https://getsession.org/blog/session-pro-tokenomics-proposal) distinguishes payments that finance development of the application from the fees that compensate nodes for the resources consumed by premium features. It is a proposal, not proof that the resulting revenue will cover the costs of either layer.
 
-Finally, there is the economic question.
+These are two different funding problems. A decentralized network can continue to operate while the organization maintaining its client software lacks sufficient resources to develop or audit that software.
 
-Session's decentralization depends on operators continuing to provide infrastructure. The Staking Reward Pool is finite, and its reward emission gradually reduces the number of tokens remaining in the pool unless new tokens are added.
-
-The project intends to supplement these rewards through premium features and network fees, while keeping essential messaging functionality free.
-
-But long-term sustainability depends on whether these mechanisms generate enough economic value to compensate operators and finance the ongoing development of the application.
-
-There is also a distinction between the number of nodes and the number of independent operators. A large network is not necessarily resistant to coordinated attacks if ownership and infrastructure are concentrated.
-
-These limitations do not invalidate Session's architecture. They define the assumptions under which its privacy and security guarantees should be evaluated.
+The other economic question concerns concentration. The number of registered nodes is not a measure of the number of independent operators, and collateral does not make passive metadata collection observable to the consensus protocol. Session raises the cost of introducing new node identities, but it does not remove the need to consider who controls existing nodes and where they are hosted.
 
 ## Session Protocol V2
 
-Session Protocol V2 is the project's attempt to address some of the most important cryptographic limitations of V1.
+V2 addresses one of the most significant limitations of V1: the use of a permanent decryption key for direct messages. The project is also introducing post-quantum encryption and changing the way devices are linked to an account.
 
-The upgrade focuses on three areas: **Perfect Forward Secrecy, post-quantum cryptography, and more secure linked-device management**.
+The [V2 design specification](https://github.com/session-foundation/libsession/blob/dev/docs/protocol-v2.md) describes an additional set of account encryption keys that are generated independently of the account's root secret. Clients publish signed public-key records in a public storage namespace so that a sender can obtain and authenticate the recipient's current encryption keys without a centralized key directory.
 
-Instead of relying on the same long-term encryption key indefinitely, V2 introduces rotating encryption keys for accounts and individual devices.
+A particularly interesting part of the design is the relationship between key rotation and offline message storage. Account keys are rotated at intervals of roughly twelve hours, with old keys retained for sixteen days after rotation. Deleting a key immediately would make some messages still held by the swarm impossible to decrypt. Retaining it indefinitely would defeat the purpose of rotating it.
 
-According to the current design, these keys will rotate approximately every 12 hours, with old keys retained for up to 16 days to allow offline clients to decrypt messages still available in their swarms.
+The new encryption construction combines X25519 with [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final), a post-quantum key encapsulation mechanism. The two mechanisms produce independent shared secrets, which are combined to derive the key and nonce for XChaCha20-Poly1305 encryption. The objective is to protect message confidentiality against both conventional and future quantum adversaries, assuming the hybrid construction and its authentication are secure. This does not make every cryptographic component of Session post-quantum secure.
 
-After that period, the old keys are deleted.
+The linked-device design introduces per-device encryption keys and a mechanism for authorizing and removing devices. Rotating account secrets are distributed to authorized devices in encrypted configuration records rather than being recoverable from the account's permanent seed alone.
 
-This limits the amount of historical ciphertext that can be decrypted after a later compromise of a device. The protection is not instantaneous: messages encrypted with keys that are still retained remain within the exposure window.
+The specification still includes a fallback for accounts without usable temporary public keys. Such a message relies on the recipient's long-term key and does not receive the full forward-secrecy or post-quantum protection. This is an explicit trade-off between maintaining asynchronous reachability and enforcing stronger encryption guarantees.
 
-V2 also introduces a hybrid cryptographic construction combining **X25519 and ML-KEM-768**.
+V2 remains under development according to the [official protocol documentation](https://docs.getsession.org/session-network/session-protocol). The properties described here are those of the proposed design, not guarantees that can be assumed for all currently deployed clients.
 
-ML-KEM is a post-quantum key encapsulation mechanism standardized by NIST. Combining it with X25519 is intended to protect encrypted messages even if a future quantum computer can break today's elliptic-curve cryptography.
-
-The design also changes how linked devices are managed. Each device receives its own cryptographic identity, and new devices must be authorized through a verification process.
-
-This removes some of the limitations associated with sharing the same long-term private key across every device linked to a Session account.
-
-As of November 2026, V2 is not yet the default messaging protocol.
-
-The core cryptographic implementation has been completed in `libsession`, and support for recognizing future V2 messages has begun appearing in Session clients. However, device-group management, account migration, integration, and additional security review are still in progress.
-
-The developers also plan to retain compatibility mechanisms for users who have not migrated or whose published keys have expired.
-
-This introduces another security trade-off: maintaining communication with offline or outdated clients may require falling back to weaker encryption guarantees.
-
-Session is also developing a more advanced network transport called Session Router, designed to improve the routing layer and introduce forward-secret, post-quantum protection for network connections.
-
-It is important to separate these improvements. **A stronger onion-routing transport does not replace the need for a secure end-to-end messaging protocol.** Both layers protect different information.
-
-The [October 2026 development update](https://getsession.org/blog/session-protocol-v2-update) provides more details about V2's implementation and remaining work.
-
-For anyone interested in the technical details, I recommend reading the original [whitepaper](https://arxiv.org/pdf/2002.04609), the [current documentation](https://docs.getsession.org/), and the [source code](https://github.com/session-foundation).

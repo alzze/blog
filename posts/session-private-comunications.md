@@ -87,6 +87,10 @@ Unlike creating a messaging account, registering a Session Node requires capital
 
 ### Tokenomics
 
+<blockquote class="twitter-tweet"><p lang="qme" dir="ltr">😂😂 https://t.co/gIIdzdoFeW</p>&mdash; alzze (@alzzeat) <a href="https://x.com/alzzeat/status/2131427059851227193?ref_src=twsrc%5Etfw">December 11, 2026</a></blockquote>
+<script async src="https://platform.x.com/widgets.js" charset="utf-8"></script>
+
+
 The economic layer of Session is built around [Session Token (SESH)](https://docs.getsession.org/session-token-sesh). The token is issued on Ethereum, while the staking and reward contracts operate on [Arbitrum One](https://arbitrum.io/), an optimistic rollup that provides cheaper execution than Ethereum mainnet. The Session Appchain handles network-specific coordination rather than requiring every such operation to be executed on Arbitrum.
 
 To register a node, an operator needs to associate its public key with a deposit of **25,000 SESH** in the staking contract. The deposit can be provided by one participant or split between up to ten participants, with the operator contributing at least 6,250 SESH (25% of the total).
@@ -108,20 +112,6 @@ Registering 500 additional nodes, for example, requires 12.5 million SESH in col
 The whitepaper argues that acquiring and locking a substantial amount of the token can increase the marginal cost of acquiring more. This is a plausible market effect, not a guarantee of the protocol: it depends on liquidity, token distribution and how much capital the adversary already controls.
 
 The stake is also not necessarily a sunk cost. Some or all of it may be recoverable when a node exits, subject to the applicable rules. What the system imposes is a capital requirement and economic exposure, not a guaranteed financial loss of 25,000 SESH for every malicious node.
-
-#### Incentivizing network growth
-
-The second purpose of SESH is to pay operators for providing infrastructure. Active, eligible nodes share rewards released from the Staking Reward Pool. The [genesis distribution](https://github.com/session-foundation/session-docs/blob/main/session-token-sesh/tokenomics/genesis-tokenomics.md) allocated 63,177,550 SESH to this pool, out of an initial allocation of 240 million tokens.
-
-The emission rate is designed to release 14% of the remaining pool per year, with the rate recalculated per block. Ignoring new deposits and rounding, the balance after `t` years would be approximately:
-
-```text
-P(t) = P(0) * 0.86^t
-```
-
-The 14% figure describes the release of tokens from the pool, not the annual return on a node's stake. For a given emission rate, increasing the number of eligible nodes reduces the average reward per node.
-
-This produces an economic constraint on network growth: an operator will generally be willing to maintain a node while the expected rewards justify the operating costs and the opportunity cost of the locked capital. Nodes that fail network service requirements can lose reward eligibility and eventually be removed. Detecting poor availability is, however, a different problem from detecting a node that silently records metadata.
 
 The details of registration and reward distribution are described in [Staking and collateralization](https://docs.getsession.org/session-network/session-nodes/staking-and-collateralization) and [Incentivization](https://github.com/session-foundation/session-docs/blob/main/session-network/session-nodes/incentivization.md).
 

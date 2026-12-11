@@ -290,16 +290,6 @@ The storage model described above applies to ordinary messages and private group
 
 Session's current peer-to-peer voice and video calls can disclose network addresses to the other participant. Mobile push notifications and initial network discovery also have infrastructure dependencies. These exceptions matter when evaluating the privacy of the application as a whole, rather than only its text-messaging protocol.
 
-#### Economic sustainability
-
-There is an interesting economic problem with paying operators from a finite reserve. If there are no new deposits, the reward pool decreases continuously, as does its emission in token terms. A network that remains technically capable of serving its users still needs enough economically motivated operators to do so.
-
-Session intends to replenish the pool through fees from services built on the network. Its [August 2026 proposal for Session Pro](https://getsession.org/blog/session-pro-tokenomics-proposal) distinguishes payments that finance development of the application from the fees that compensate nodes for the resources consumed by premium features. It is a proposal, not proof that the resulting revenue will cover the costs of either layer.
-
-These are two different funding problems. A decentralized network can continue to operate while the organization maintaining its client software lacks sufficient resources to develop or audit that software.
-
-The other economic question concerns concentration. The number of registered nodes is not a measure of the number of independent operators, and collateral does not make passive metadata collection observable to the consensus protocol. Session raises the cost of introducing new node identities, but it does not remove the need to consider who controls existing nodes and where they are hosted.
-
 ## Session Protocol V2
 
 V2 addresses one of the most significant limitations of V1: the use of a permanent decryption key for direct messages. The project is also introducing post-quantum encryption and changing the way devices are linked to an account.
